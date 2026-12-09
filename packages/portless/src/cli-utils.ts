@@ -2004,7 +2004,15 @@ function planWindowsLaunch(
     if (ext === ".exe" || ext === ".com") {
       return { kind: "direct", file: resolved, args: argv.slice(1) };
     }
-    return { kind: "cmd", commandLine: buildCmdCommandLine([resolved, ...argv.slice(1)]) };
+    // .cmd/.bat 仍需 cmd.exe 解释；其它（node/python 等脚本引擎 + 已知解释器）
+    // 都支持直接把脚本当参数传，直接 spawn 可执行文件本身：
+    //   ① 少一层 cmd.exe 进程；② 不会弹控制台窗口（cmd 包装即使 windowsHide 也可能闪窗）。
+    // 典型场景：portless <site> node serve.mjs → 直接 spawn node.exe serve.mjs
+    const SCRIPT_INTERPRETERS = new Set(["node", "node.exe", "python", "python.exe", "python3", "python3.exe", "deno", "deno.exe", "bun", "bun.exe"]);
+    if (!SCRIPT_INTERPRETERS.has(path.basename(resolved).toLowerCase())) {
+      return { kind: "cmd", commandLine: buildCmdCommandLine([resolved, ...argv.slice(1)]) };
+    }
+    return { kind: "direct", file: resolved, args: argv.slice(1) };
   }
   return { kind: "cmd", commandLine: buildCmdCommandLine(argv) };
 }
