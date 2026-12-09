@@ -2000,15 +2000,35 @@ function planWindowsLaunch(
 ): { kind: "direct"; file: string; args: string[] } | { kind: "cmd"; commandLine: string } {
   const resolved = resolveWindowsExecutable(argv[0], pathValue, cwd, pathextValue);
   if (resolved) {
+    // npm 全局 bin 的 .CMD shim 会把命令带进 cmd.exe 包装（多一层进程，且是控制台宿主）。
+    // npm 为同一个 bin 还会生成无扩展名的 sh 入口脚本（与 shim 同目录）。
+    // 它的 shebang 就是 node，直接用当前 node 执行它，完全绕开 cmd.exe。
+    if (isWindows && /\.(cmd|bat)$/i.test(resolved)) {
+      const bare = path.join(
+        path.dirname(resolved),
+        path.basename(resolved, path.extname(resolved))
+      );
+      if (fs.existsSync(bare)) {
+        return { kind: "direct", file: process.execPath, args: [bare, ...argv.slice(1)] };
+      }
+    }
     const ext = path.extname(resolved).toLowerCase();
     if (ext === ".exe" || ext === ".com") {
       return { kind: "direct", file: resolved, args: argv.slice(1) };
     }
-    // .cmd/.bat 仍需 cmd.exe 解释；其它（node/python 等脚本引擎 + 已知解释器）
-    // 都支持直接把脚本当参数传，直接 spawn 可执行文件本身：
-    //   ① 少一层 cmd.exe 进程；② 不会弹控制台窗口（cmd 包装即使 windowsHide 也可能闪窗）。
-    // 典型场景：portless <site> node serve.mjs → 直接 spawn node.exe serve.mjs
-    const SCRIPT_INTERPRETERS = new Set(["node", "node.exe", "python", "python.exe", "python3", "python3.exe", "deno", "deno.exe", "bun", "bun.exe"]);
+    // .cmd/.bat 之外的非 .exe 可执行（如 sh 脚本）：已知解释器可直接跑
+    const SCRIPT_INTERPRETERS = new Set([
+      "node",
+      "node.exe",
+      "python",
+      "python.exe",
+      "python3",
+      "python3.exe",
+      "deno",
+      "deno.exe",
+      "bun",
+      "bun.exe",
+    ]);
     if (!SCRIPT_INTERPRETERS.has(path.basename(resolved).toLowerCase())) {
       return { kind: "cmd", commandLine: buildCmdCommandLine([resolved, ...argv.slice(1)]) };
     }
