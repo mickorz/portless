@@ -2034,12 +2034,15 @@ export function spawnChild(
     const comSpec = getEnvCaseInsensitive(env, "ComSpec") || "cmd.exe";
     child =
       plan.kind === "direct"
-        ? spawn(plan.file, plan.args, { stdio, env, cwd: options?.cwd })
+        ? spawn(plan.file, plan.args, { stdio, env, cwd: options?.cwd, windowsHide: true })
         : spawn(comSpec, ["/d", "/v:off", "/s", "/c", plan.commandLine], {
             stdio,
             env,
             cwd: options?.cwd,
             windowsVerbatimArguments: true,
+            // Windows 必须隐藏控制台：否则 `portless <name> <cmd>` 每启动一次就弹一个命令行窗口，
+            // 站点多了就是一堆窗口（上游只给 Unix 分支加了 detached，Windows 两处都没有）。
+            windowsHide: true,
           });
   } else {
     child = spawn("/bin/sh", ["-c", `exec ${argv.map(shellEscape).join(" ")}`], {
